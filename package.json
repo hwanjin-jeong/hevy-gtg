@@ -36,5 +36,6 @@
     "miniflare": {
       "ws": "^8.23.4"
     }
-  }
+  },
+  "license": "MIT"
 }

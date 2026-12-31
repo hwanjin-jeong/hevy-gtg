@@ -46,7 +46,7 @@ function workoutSnapshot(localDate: string, rows: SetRow[], isPrivate: boolean) 
   const gap = avgGapMin(rows.map((row) => row.logged_at));
   return {
     title: `Daily GTG — ${localDate}`,
-    description: `Grease the Groove · ${rows.length} sets · ${reps} reps${gap == null ? '' : ` · avg gap ${gap}m`}`,
+    description: `Grease the Groove · ${rows.length} ${rows.length === 1 ? 'set' : 'sets'} · ${reps} ${reps === 1 ? 'rep' : 'reps'}${gap == null ? '' : ` · avg gap ${gap}m`}`,
     start_time: new Date(rows[0].logged_at).toISOString(),
     end_time: new Date(rows[rows.length - 1].logged_at).toISOString(),
     is_private: isPrivate,

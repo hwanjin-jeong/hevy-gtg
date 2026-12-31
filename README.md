@@ -1,10 +1,12 @@
 # Hevy GTG
 
+[Live Demo](https://hevy-gtg.hevy-gtg.workers.dev/)
+
 Hevy GTG is a one-tap Grease the Groove tracker. It logs short sets throughout the day and combines them into one daily Hevy workout.
 
 ## Judges: how to test
 
-1. Open the live HTTPS URL provided with the submission and choose **Connect Hevy**. Sign in with your own Hevy account and authorize access to read exercise templates and manage workouts.
+1. Open the [live demo](https://hevy-gtg.hevy-gtg.workers.dev/) and choose **Connect Hevy**. Sign in with your own Hevy account and authorize access to read exercise templates and manage workouts.
 2. In **Setup**, pick one to three exercises such as **Pull Up**, set the reps per tap, and save. Choose **Start logging**.
 3. On **Log**, tap an exercise button two or three times. Wait for **Synced**, or tap the sync badge to retry.
 4. Open Hevy and find one workout titled `Daily GTG — YYYY-MM-DD` for today. Confirm it contains the sets you logged. Tap again in Hevy GTG and confirm that the same workout gains one set.
@@ -60,4 +62,4 @@ Once the app has loaded online, it can reopen from its cached shell. The browser
 - [ ] Turn off **Keep Daily GTG private**, save, and sync. Confirm that the existing workout becomes public. Revoke the integration in Hevy, attempt another sync, and verify the app offers reconnection when Hevy rejects the token.
 - [ ] After the Hevy access token expires, confirm a sync rotates the refresh token and succeeds without a new login.
 
-Local verification uses mocked Hevy responses. The live checks need a registered OAuth app, deployment URL, and test account. For the public source submission, see the [license note](LICENSE.md).
+Local verification uses mocked Hevy responses. The live checks need a registered OAuth app, deployment URL, and test account. For the public source submission, see the [MIT License](LICENSE).

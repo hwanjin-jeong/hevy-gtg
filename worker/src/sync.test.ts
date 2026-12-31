@@ -11,10 +11,10 @@ let db: ReturnType<typeof createTestDb>;
 let env: Parameters<typeof syncDay>[0];
 let hevy: ReturnType<typeof vi.fn>;
 
-function logSet(id: string, at: number) {
+function logSet(id: string, at: number, reps = 2) {
   db.sql.prepare(`INSERT INTO gtg_sets
     (id,user_id,exercise_id,exercise_template_id,reps,logged_at,local_date,created_at)
-    VALUES (?,?,'exercise','TPL',2,?,?,?)`).run(id, user.id, at, date, time);
+    VALUES (?,?,'exercise','TPL',?,?,?,?)`).run(id, user.id, reps, at, date, time);
   db.sql.prepare(`INSERT INTO daily_workouts (user_id,local_date,revision,first_set_at,last_set_at)
     VALUES (?,?,1,?,?) ON CONFLICT(user_id,local_date)
     DO UPDATE SET revision=revision+1,last_set_at=excluded.last_set_at`).run(user.id, date, at, at);
@@ -45,6 +45,20 @@ afterEach(() => {
 });
 
 describe('daily Hevy sync', () => {
+  it('uses singular set and rep in the workout description for one set of one rep', async () => {
+    logSet('one', time, 1);
+    hevy.mockResolvedValueOnce(reply({ workouts: [] }))
+      .mockResolvedValueOnce(reply({ id: 'stable' }, 201))
+      .mockResolvedValueOnce(reply({}));
+
+    expect(await syncDay(env, user, date)).toMatchObject({ state: 'synced' });
+    const writes = hevy.mock.calls.filter(([, init]) => ['POST', 'PUT'].includes(init.method));
+    expect(writes.map(([, init]) => JSON.parse(init.body).workout.description)).toEqual([
+      'Grease the Groove · 1 set · 1 rep',
+      'Grease the Groove · 1 set · 1 rep',
+    ]);
+  });
+
   it('creates once, then sends the full day to the same workout and skips an unchanged revision', async () => {
     logSet('one', time);
     hevy.mockResolvedValueOnce(reply({ workouts: [] }))
