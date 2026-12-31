@@ -49,17 +49,28 @@ To verify with a real Hevy development app, open the configured origin, click **
 
 ## Logging and syncing
 
-After connecting Hevy, choose one to three exercises in **Setup** and set the reps per tap. Use **Log** to record sets, check the cooldown, or undo the latest set. **History** shows the last 14 days, today's spacing, and a seven-day summary. Average gaps use consecutive sets within each local day.
+After connecting Hevy, choose one to three exercises in **Setup** and set the reps per tap. Use **Log** to record sets and check the cooldown. The per-exercise **−** button removes today’s most recent set for that exercise. It is disabled when there are no sets to remove. **History** shows the last 14 days, today's spacing, and a seven-day summary. Average gaps use consecutive sets within each local day.
 
-Once the app has loaded online, it can reopen from its cached shell. The browser stores the latest account summary and queues pending changes per account. Queued changes are retried when the connection returns, when the app comes back into view, or on the next tap. **Sync now** retries unsynced days within the last 14 days. The app sends the full day to Hevy, using the saved workout ID for updates. Hevy workouts are private by default. If you undo the last set of a day after it already synced, the original entry stays in Hevy because the API has no workout-delete endpoint.
+Once the app has loaded online, it can reopen from its cached shell. The browser stores the latest account summary and queues pending changes per account. Queued changes are retried when the connection returns, when the app comes back into view, or on the next tap. **Sync now** retries unsynced days within the last 14 days. The app sends the full day to Hevy, using the saved workout ID for updates. Hevy workouts are private by default. If you remove the final set of a day that already synced, a toast explains that the original workout stays in Hevy because the API has no workout-delete endpoint.
 
-## Real-account checks before submission
+## Verification status
 
-- [ ] On the deployed HTTPS URL, connect with a clean browser session and a real Hevy account. Verify approval, reload, logout, and the declined-access flow. Confirm a separate judge/test account can connect.
-- [ ] Log three Pull Up sets over three minutes. In Hevy, verify one private workout for today with all three sets. Check how a bodyweight set sent with `weight_kg: null` displays and confirm a single-set workout is accepted when its start and end timestamps match.
-- [ ] Force-close and reopen the PWA, then log another set. Verify the same workout now has four sets and that Hevy includes the update in workout statistics.
-- [ ] Log offline and reload. Restore connectivity and verify that the queued set appears once in the same workout.
-- [ ] Turn off **Keep Daily GTG private**, save, and sync. Confirm that the existing workout becomes public. Revoke the integration in Hevy, attempt another sync, and verify the app offers reconnection when Hevy rejects the token.
-- [ ] After the Hevy access token expires, confirm a sync rotates the refresh token and succeeds without a new login.
+### Verified against a real Hevy account
 
-Local verification uses mocked Hevy responses. The live checks need a registered OAuth app, deployment URL, and test account. For the public source submission, see the [MIT License](LICENSE).
+- [x] On the live HTTPS URL, **Connect Hevy** returned to the app after OAuth approval. Reloading kept the account connected.
+- [x] In a local app session with the real Hevy account, repeated Pull Up sets merged into one private **Daily GTG** workout. Additional sets updated the same workout ID. Bodyweight sets appeared as reps.
+- [x] A set recorded offline survived a reload and synced once after connectivity returned. The workout kept the same ID when its visibility was switched and restored to private.
+
+### Covered by automated tests
+
+- [x] Mixed Pull Up and Push Up sets stay in one daily workout. The per-exercise **−** button removes only the newest set of the selected exercise, restores its previous cooldown, and preserves the other exercise.
+- [x] An offline removal survives a reload and sends one targeted delete on reconnect.
+- [x] Removing the final synced set shows the Hevy workout retention toast.
+
+### Remaining live-account checks
+
+- [ ] Confirm a separate judge account can connect. Check logout, declined consent, and reconnection after revoking the integration.
+- [ ] Force-close and reopen the installed PWA and verify Hevy workout statistics after another set. Confirm a single-set workout with equal start and end times in the live app.
+- [ ] Verify automatic token refresh after the Hevy access token expires.
+
+See the [MIT License](LICENSE).

@@ -223,7 +223,7 @@ small, time { color: var(--muted); }
 .cooldown { color: var(--muted); font-size: .78rem; font-weight: 650; }
 .is-ready .cooldown { color: var(--accent); }
 .cooldown-track { display: block; width: 100%; height: 4px; border-radius: 5px; overflow: hidden; }
-.cooldown-track rect { fill: var(--cooldown); }
+.cooldown-track rect { fill: #556171; }
 .cooldown-track .cooldown-fill { fill: var(--accent); }
 .log-pulse {
   position: absolute;
@@ -259,11 +259,21 @@ small, time { color: var(--muted); }
 .metric-note { display: block; color: var(--muted); font-size: .76rem; }
 
 .groove-timeline h2 { font-size: .92rem; }
-.timeline-plot { display: block; width: 100%; height: 28px; overflow: visible; }
+.timeline-plot { display: block; width: 100%; height: auto; }
 .timeline-line { stroke: var(--cooldown); stroke-width: 2; }
 .timeline-tick { stroke: var(--muted); stroke-width: .75; }
 .timeline-dot { fill: var(--accent); stroke: var(--canvas); stroke-width: .8; }
-.timeline-axis { display: flex; justify-content: space-between; color: var(--muted); font-size: .68rem; }
+.timeline-label { fill: var(--muted); font-size: 10px; }
+.timeline-chips { display: flex; flex-wrap: wrap; gap: 5px; margin: 5px 0 0; padding: 0; list-style: none; }
+.timeline-chips li {
+  max-width: 100%;
+  padding: 3px 7px;
+  border: 1px solid var(--cooldown);
+  border-radius: 999px;
+  color: var(--text);
+  font-size: .7rem;
+  overflow-wrap: anywhere;
+}
 .timeline-note { display: block; color: var(--muted); font-size: .73rem; }
 .history-list, .results { list-style: none; margin: 0; }
 .history-list { padding: 3px 10px; }

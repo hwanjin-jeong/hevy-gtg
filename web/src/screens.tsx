@@ -16,28 +16,38 @@ function GrooveTimeline({ home, queue }: { home: Session; queue: Change[] }) {
   const today = calendar.format(Date.now());
   const current = today === home.today.local_date ? home.today : null;
   const hidden = new Set(queue.flatMap((change) => change.kind === 'undo' ? [change.id] : []));
-  const serverUndo = Boolean(current?.last_set_id && hidden.has(current.last_set_id));
   const points = new Map<string, { at: number; exercise?: string }>();
-  for (const exercise of current?.per_exercise ?? []) {
-    const at = exercise.last_set_at;
-    if (at == null || (serverUndo && at === current?.last_set_at)) continue;
-    points.set(`${exercise.exercise_id}:${at}`, { at, exercise: exercise.title });
+  const names = new Map(home.exercises.map(({ id, title }) => [id, title]));
+  for (const { exercise_id, title } of current?.per_exercise ?? []) names.set(exercise_id, title);
+
+  const records = current?.logged_sets;
+  const serverUndo = Boolean(current?.last_set_id && hidden.has(current.last_set_id));
+  if (records) {
+    for (const { id, logged_at, exercise_id } of records) {
+      if (!hidden.has(id)) points.set(id, { at: logged_at, exercise: names.get(exercise_id) });
+    }
+  } else {
+    // Older cached responses only contain the latest timestamps.
+    for (const exercise of current?.per_exercise ?? []) {
+      const at = exercise.last_set_at;
+      if (at == null || (serverUndo && at === current?.last_set_at)) continue;
+      points.set(`${exercise.exercise_id}:${at}`, { at, exercise: exercise.title });
+    }
+    const latest = current?.last_set_at;
+    if (latest != null && !serverUndo && ![...points.values()].some(({ at }) => at === latest)) {
+      points.set(`latest:${latest}`, { at: latest });
+    }
   }
-  const latest = current?.last_set_at;
-  if (latest != null && !serverUndo && ![...points.values()].some(({ at }) => at === latest)) {
-    points.set(`latest:${latest}`, { at: latest });
-  }
-  let pendingCount = 0;
+
+  let additions = 0;
   for (const change of queue) {
     if (change.kind !== 'add' || hidden.has(change.set.id) || calendar.format(change.set.logged_at) !== today) continue;
     const { id, exercise_id, logged_at } = change.set;
-    const serverKey = `${exercise_id}:${logged_at}`;
-    if (id === current?.last_set_id || points.has(serverKey)) continue;
-    const exercise = home.exercises.find((item) => item.id === exercise_id)?.title;
-    points.set(id, { at: logged_at, exercise });
-    pendingCount += 1;
+    if (id === current?.last_set_id || points.has(id) || points.has(`${exercise_id}:${logged_at}`)) continue;
+    points.set(id, { at: logged_at, exercise: names.get(exercise_id) });
+    additions += 1;
   }
-  const setCount = (current?.total_sets ?? 0) + pendingCount - Number(serverUndo);
+  const setCount = records ? points.size : (current?.total_sets ?? 0) + additions - Number(serverUndo);
   const markers = [...points.entries()].sort(([, a], [, b]) => a.at - b.at).map(([id, point]) => {
     const time = clock.format(point.at);
     const [hour, minute, second] = time.split(':').map(Number);
@@ -50,21 +60,31 @@ function GrooveTimeline({ home, queue }: { home: Session; queue: Change[] }) {
   });
   const note = setCount === 0 ? t('timelineEmpty')
     : markers.length < setCount ? t('timelineCoverage', { count: markers.length, total: setCount }) : '';
-  const x = (hour: number) => 7 + hour / 24 * 286;
+  const x = (hour: number) => 15 + hour / 24 * 270;
   return (
     <section className="card groove-timeline" aria-labelledby="groove-timeline-title">
       <h2 id="groove-timeline-title">{t('timeline')}</h2>
-      <svg className="timeline-plot" viewBox="0 0 300 26" role="img"
-        aria-label={[t('timeline'), ...markers.map(({ label }) => label)].join(', ')}>
+      <svg className="timeline-plot" viewBox="0 0 300 39" role="img"
+        aria-label={[t('timeline'), ...timelineHours.map((hour) => `${hour}h`)].join(', ')}>
         <line className="timeline-line" x1={x(0)} y1="13" x2={x(24)} y2="13" />
-        {timelineHours.map((hour) => <line key={hour} className="timeline-tick" x1={x(hour)} x2={x(hour)} y1="8" y2="18" />)}
+        {timelineHours.map((hour) => {
+          const tick = x(hour);
+          return <g key={hour}>
+            <line className="timeline-tick" x1={tick} x2={tick} y1="8" y2="18" />
+            <text className="timeline-label" x={tick} y="33" textAnchor="middle">{hour}h</text>
+          </g>;
+        })}
         {markers.map(({ id, hour, label }) => (
           <circle key={id} className="timeline-dot" cx={x(hour)} cy="13" r="4">
             <title>{label}</title>
           </circle>
         ))}
       </svg>
-      <div className="timeline-axis" aria-hidden="true">{timelineHours.map((hour) => <span key={hour}>{hour}h</span>)}</div>
+      {markers.length > 0 && (
+        <ul className="timeline-chips">
+          {markers.map(({ id, label }) => <li key={id}>{label}</li>)}
+        </ul>
+      )}
       {note && <p className="timeline-note">{note}</p>}
     </section>
   );

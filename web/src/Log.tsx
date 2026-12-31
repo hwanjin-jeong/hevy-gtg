@@ -115,7 +115,7 @@ export function Log({ home, queue, working, syncFailed, onLog, onUndo, onSync }:
               {!ready && (
                 <svg className="cooldown-track" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true">
                   <rect width="100" height="4" />
-                  <rect className="cooldown-fill" width={delay.progress} height="4" />
+                  <rect className="cooldown-fill" width={Math.max(1.35, delay.progress)} height="4" />
                 </svg>
               )}
             </div>

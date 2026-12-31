@@ -50,7 +50,7 @@ const strings = {
   timeline: 'Groove Timeline',
   timelineCoverage: 'Showing {count} available timestamps of {total} sets.',
   timelineEmpty: 'No sets yet today.',
-  timelineMarker: '{time} · {exercise}',
+  timelineMarker: '{time} {exercise}',
   minutes: '{count}m',
   spread: 'Spread score',
   great: 'Great spacing',
