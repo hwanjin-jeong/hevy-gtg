@@ -3,6 +3,7 @@ import { t } from './i18n/en';
 import { addSet, ApiError, deleteSet, getSession, logout, syncNow, type LoggedSet, type Session } from './lib/api';
 import { cacheSession, cachedSession, readQueue, writeQueue, type Change } from './lib/queue';
 import { Log } from './Log';
+import { withUpdatedToday } from './lib/log-summary';
 import { History, Setup } from './screens';
 import './style.css';
 
@@ -67,7 +68,6 @@ export default function App() {
   const followup = useRef(false);
   const debounce = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const lastTap = useRef<LoggedSet | undefined>(undefined);
 
   function setHome(value: Session | null) {
     current.current = value;
@@ -109,6 +109,10 @@ export default function App() {
         if (authenticated && !authenticated.exercises.length) setTab('setup');
         return;
       }
+      setHome(authenticated);
+      const localDay = new Intl.DateTimeFormat('en-CA', {
+        timeZone: authenticated.settings.timezone, year: 'numeric', month: '2-digit', day: '2-digit',
+      });
       while (changes.current.length) {
         const change = changes.current[0];
         const recent = change.kind === 'add' && Date.now() - change.set.logged_at < 13 * 86_400_000;
@@ -116,7 +120,10 @@ export default function App() {
           ? await addSet(change.set, recent)
           : await deleteSet(change.id, false);
         if (current.current?.user.id !== home.user.id) return;
-        if (result.today) setHome({ ...current.current, today: result.today, sync: result.sync ?? current.current.sync });
+        if (result.today) {
+          const affectsToday = !change.set || localDay.format(change.set.logged_at) === result.today.local_date;
+          setHome(withUpdatedToday(current.current, result.today, affectsToday ? result.sync : undefined));
+        }
         setChanges(changes.current.slice(1), false);
       }
       await syncNow();
@@ -179,14 +186,13 @@ export default function App() {
       setMessage(t('queueFailed'));
       return;
     }
-    lastTap.current = set;
     setMessage('');
     schedule();
   }
 
-  function undo(id: string) {
-    const pending = changes.current.find((item) => item.kind === 'add' && item.set.id === id);
-    const set = pending?.kind === 'add' ? pending.set : lastTap.current?.id === id ? lastTap.current : undefined;
+  function undo(set: LoggedSet, finalSyncedSet: boolean) {
+    const { id } = set;
+    if (changes.current.some((item) => item.kind === 'undo' && item.id === id)) return;
     // A failed request can mean the server committed the set before the connection dropped.
     // Replay the same ID and then delete it so either outcome converges.
     const next = [...changes.current, { kind: 'undo', id, set } as const];
@@ -194,7 +200,7 @@ export default function App() {
       setMessage(t('undoFailed'));
       return;
     }
-    setNotice(t('undone'));
+    setNotice(t(finalSyncedSet ? 'lastSyncedSetRemoved' : 'undone'));
     clearTimeout(noticeTimer.current);
     noticeTimer.current = setTimeout(() => setNotice(''), 5000);
     schedule(0);

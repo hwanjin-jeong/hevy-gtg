@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import app from "../index";
 import { createTestDb } from "../db/test-db";
-import { sha256 } from "../lib/crypto";
+import { encryptToken, sha256 } from "../lib/crypto";
 import { localDate } from "../lib/gtg";
 import type { Env } from "../lib/session";
 
@@ -40,6 +40,7 @@ beforeEach(async () => {
 afterEach(() => {
   store.sql.close();
   vi.clearAllMocks();
+  vi.unstubAllGlobals();
 });
 
 function request(path: string, method = "GET", body?: unknown) {
@@ -66,6 +67,53 @@ describe("GTG routes", () => {
     expect(syncDay).toHaveBeenCalledTimes(1);
     expect((await request("/api/sets", "POST", item)).status).toBe(200);
     expect(store.sql.prepare("SELECT deleted FROM gtg_sets WHERE id = ?").get(item.id)).toMatchObject({ deleted: 1 });
+  });
+
+  it("removes only the latest Pull Up set and updates the same Hevy workout with both remaining exercises", async () => {
+    store.sql.exec("INSERT INTO gtg_exercises (id, user_id, exercise_template_id, title, default_reps) VALUES ('push', 'u', 'push-template', 'Push Up', 8)");
+    const today = localDate(Date.now(), "UTC");
+    const midnight = Date.parse(today + "T00:00:00Z");
+    const pull = { id: crypto.randomUUID(), exercise_id: "e", reps: 3, logged_at: midnight };
+    const latestPull = { ...pull, id: crypto.randomUUID(), reps: 5, logged_at: midnight + 1 };
+    const push = { id: crypto.randomUUID(), exercise_id: "push", reps: 8, logged_at: midnight + 2 };
+    for (const set of [pull, latestPull, push]) {
+      expect((await request("/api/sets?deferSync=1", "POST", set)).status).toBe(200);
+    }
+    expect(await (await request("/api/me")).json()).toMatchObject({
+      today: { last_set_id: push.id, logged_sets: [pull, latestPull, push] },
+    });
+
+    env.TOKEN_ENC_KEY = btoa("k".repeat(32));
+    store.sql.prepare("UPDATE users SET access_token_enc = ?, refresh_token_enc = ?, access_expires_at = ? WHERE id = 'u'")
+      .run(await encryptToken("access", env.TOKEN_ENC_KEY), await encryptToken("refresh", env.TOKEN_ENC_KEY), Date.now() + 3_600_000);
+    store.sql.prepare("UPDATE daily_workouts SET hevy_workout_id = 'existing', synced_revision = revision WHERE local_date = ?").run(today);
+    const hevy = vi.fn<(url: URL, init: RequestInit) => Promise<Response>>().mockResolvedValue(Response.json({}));
+    vi.stubGlobal("fetch", hevy);
+    const actual = await vi.importActual<typeof import("../sync")>("../sync");
+    vi.mocked(syncDay).mockImplementationOnce(actual.syncDay);
+
+    const undo = await request("/api/sets/" + latestPull.id, "DELETE");
+    expect(undo.status).toBe(200);
+    expect(await undo.json()).toMatchObject({
+      today: {
+        total_sets: 2, total_reps: 11, last_set_id: push.id, logged_sets: [pull, push],
+        per_exercise: [
+          { exercise_id: "e", sets: 1, reps: 3, last_set_at: pull.logged_at },
+          { exercise_id: "push", sets: 1, reps: 8, last_set_at: push.logged_at },
+        ],
+      },
+      sync: { state: "synced", hevy_workout_id: "existing" },
+    });
+    expect(hevy).toHaveBeenCalledTimes(1);
+    const [url, init] = hevy.mock.calls[0];
+    expect(String(url)).toBe("https://api.hevyapp.com/v1/workouts/existing");
+    expect(init.method).toBe("PUT");
+    expect(JSON.parse(String(init.body))).toMatchObject({ workout: { exercises: [
+      { exercise_template_id: "pull", sets: [{ reps: 3 }] },
+      { exercise_template_id: "push-template", sets: [{ reps: 8 }] },
+    ] } });
+    store.sql.exec("UPDATE gtg_exercises SET active = 0 WHERE id = 'push'");
+    expect(await (await request("/api/me")).json()).toMatchObject({ today: { logged_sets: [pull, push] } });
   });
 
   it("rejects more than three exercises and rejects an invalid timezone", async () => {

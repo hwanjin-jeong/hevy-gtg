@@ -87,6 +87,7 @@ function todaySummary(date: string, sets: SetRow[], exercises: Exercise[], gap: 
   return {
     local_date: date,
     ...summarize(sets, exercises),
+    logged_sets: sets.map(({ id, exercise_id, reps, logged_at }) => ({ id, exercise_id, reps, logged_at })),
     last_set_at: last?.logged_at ?? null,
     last_set_id: last?.id ?? null,
     spread_score: spreadScore(sets.map(set => set.logged_at)),

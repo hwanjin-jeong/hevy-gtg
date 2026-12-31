@@ -16,6 +16,7 @@ export interface Settings {
 export interface Sync {
   state: 'synced' | 'pending' | 'syncing' | 'error';
   last_error: string | null;
+  hevy_workout_id?: string | null;
 }
 
 export interface Today {
@@ -23,6 +24,7 @@ export interface Today {
   total_sets: number;
   total_reps: number;
   per_exercise: { exercise_id: string; title: string; sets: number; reps: number; last_set_at: number | null }[];
+  logged_sets?: LoggedSet[];
   last_set_id: string | null;
   last_set_at: number | null;
   avg_gap_min: number | null;

@@ -182,6 +182,31 @@ small, time { color: var(--muted); }
 .log-exercise { padding: 11px 13px; }
 .log-exercise .heading h2 { overflow-wrap: anywhere; }
 .log-exercise .heading small { text-align: right; white-space: nowrap; font-size: .73rem; }
+.log-actions {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+.log-remove {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--cooldown);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.25rem;
+  line-height: 1;
+}
+.log-remove:not(:disabled):active {
+  border-color: var(--muted);
+  background: var(--cooldown);
+  color: var(--text);
+}
+.log-remove:disabled { opacity: .45; }
 .log-button {
   position: relative;
   min-height: 58px;
@@ -341,7 +366,23 @@ input:not([type="checkbox"]), select {
 }
 .save-button.is-dirty { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
 .save-button:disabled { border-color: var(--cooldown); color: var(--muted); background: transparent; }
-.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.setup-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.setup-actions button {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  font-size: .86rem;
+  font-weight: 650;
+}
+.setup-actions svg { flex: 0 0 16px; }
+.setup-actions .setup-sync { border-color: var(--muted); }
+.setup-actions .setup-logout { color: var(--muted); }
 
 .tabs {
   flex: 0 0 auto;

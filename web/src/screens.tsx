@@ -234,9 +234,21 @@ export function Setup({ home, onSave, onSync, onLogout }: SetupProps) {
         </section>
         {saveState && <p role="status">{saveState}</p>}
       </form>
-      <div className="actions">
-        <button className="quiet" onClick={onSync}>{t('syncNow')}</button>
-        <button className="quiet" onClick={onLogout}>{t('logout')}</button>
+      <div className="setup-actions">
+        <button type="button" className="quiet setup-sync" onClick={onSync}>
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M20 7v5h-5M4 17v-5h5M20 12a8 8 0 0 0-14-5M4 12a8 8 0 0 0 14 5" />
+          </svg>
+          {t('syncNow')}
+        </button>
+        <button type="button" className="quiet setup-logout" onClick={onLogout}>
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M11 4H5v16h6m2-8h8m-4-4 4 4-4 4" />
+          </svg>
+          {t('logout')}
+        </button>
       </div>
     </>
   );
