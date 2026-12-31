@@ -2,11 +2,55 @@ import { useEffect, useRef, useState } from 'react';
 import { t } from './i18n/en';
 import { addSet, ApiError, deleteSet, getSession, logout, syncNow, type LoggedSet, type Session } from './lib/api';
 import { cacheSession, cachedSession, readQueue, writeQueue, type Change } from './lib/queue';
-import { History, Log, Setup } from './screens';
+import { Log } from './Log';
+import { History, Setup } from './screens';
 import './style.css';
 
 const tabs = ['log', 'history', 'setup'] as const;
 type Tab = typeof tabs[number];
+
+function TabIcon({ name }: { name: Tab }) {
+  const paths: Record<Tab, string> = {
+    log: 'M3 12h4l3-7 4 14 3-7h4',
+    history: 'M4 19h16M7 15v-3m5 3V8m5 7V5',
+    setup: 'M4 6h4m4 0h8M4 12h10m4 0h2M4 18h2m4 0h10M8 4v4m10 2v4m-8 2v4',
+  };
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"
+      strokeLinecap="round" strokeLinejoin="round" width="23" height="23">
+      <path d={paths[name]} />
+    </svg>
+  );
+}
+
+function MergeDiagram() {
+  return (
+    <div className="merge-diagram">
+      <div className="merge-source">
+        <svg aria-hidden="true" viewBox="0 0 90 46" width="90" height="46">
+          <path d="M4 12h82M4 23h82M4 34h82" stroke="currentColor" opacity=".24" strokeDasharray="2 4" />
+          <g fill="#C8FF3E"><circle cx="9" cy="25" r="3" /><circle cx="23" cy="14" r="3" />
+            <circle cx="43" cy="31" r="3" /><circle cx="58" cy="10" r="3" /><circle cx="78" cy="23" r="3" /></g>
+        </svg>
+        <span>{t('microSets')}</span>
+      </div>
+      <svg aria-hidden="true" viewBox="0 0 24 24" width="21" height="21" fill="none"
+        stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M4 12h15m-6-6 6 6-6 6" />
+      </svg>
+      <div className="merge-result">
+        <strong>{t('dailyWorkout')}</strong>
+        <span>
+          <svg aria-hidden="true" viewBox="0 0 16 16" width="13" height="13" fill="none"
+            stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M5 7V5a3 3 0 0 1 6 0v2M4 7h8a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z" />
+          </svg>
+          {t('privateWorkout')}
+        </span>
+      </div>
+    </div>
+  );
+}
 
 export default function App() {
   const [session, setSession] = useState<Session | null>();
@@ -175,12 +219,14 @@ export default function App() {
   const active = session?.connected && !session.reauth_required;
   return (
     <div className={active ? 'app' : 'app connect-screen'}>
-      {active && <header className="brand">{t('title')}</header>}
+      {active && <header className="brand"><img src="/icons/gtg.svg" alt="" width="32" height="32" />{t('title')}</header>}
       {active && message && <p className="alert" role="alert">{message}</p>}
       {!active && (
         <section className="card connect-card" aria-labelledby="connect-title">
+          <img className="connect-mark" src="/icons/gtg.svg" alt="" width="60" height="60" />
           <h1 id="connect-title">{t('title')}</h1>
           <p className="connect-summary">{t('connectSummary')}</p>
+          <MergeDiagram />
           <ul className="connect-features">
             <li>{t('connectLogging')}</li>
             <li>{t('connectMerge')}</li>
@@ -209,7 +255,7 @@ export default function App() {
             ) : (
               <>
                 {tab === 'log' && <Log home={session} queue={queue} working={working} syncFailed={syncFailed} onLog={log} onUndo={undo} onSync={() => { void flush(true); }} />}
-                {tab === 'history' && <History home={session} />}
+                {tab === 'history' && <History home={session} queue={queue} />}
                 {tab === 'setup' && (
                   <Setup home={session} onSave={saved} onSync={() => { void flush(true); }} onLogout={disconnect} />
                 )}
@@ -218,7 +264,10 @@ export default function App() {
           </section>
           <nav className="tabs" aria-label={t('navigation')}>
             {tabs.map((name) => (
-              <button key={name} aria-current={!install && name === tab ? 'page' : undefined} onClick={() => { setInstall(false); setTab(name); }}>{t(name)}</button>
+              <button key={name} aria-current={!install && name === tab ? 'page' : undefined} onClick={() => { setInstall(false); setTab(name); }}>
+                <TabIcon name={name} />
+                <span>{t(name)}</span>
+              </button>
             ))}
           </nav>
         </>

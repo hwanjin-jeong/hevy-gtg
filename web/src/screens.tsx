@@ -3,92 +3,74 @@ import { t } from './i18n/en';
 import { getHistory, getTemplates, saveSetup, type ExerciseChoice, type HistoryDay, type Session, type Template } from './lib/api';
 import type { Change } from './lib/queue';
 
-interface LogProps {
-  home: Session;
-  queue: Change[];
-  working: boolean;
-  syncFailed: boolean;
-  onLog: (id: string, reps: number) => void;
-  onUndo: (id: string) => void;
-  onSync: () => void;
-}
+const timelineHours = [0, 6, 12, 18, 24];
 
-function cooldown(last: number | null, gap: number, now: number) {
-  if (last === null) return t('ready');
-  const elapsed = Math.max(0, now - last);
-  const remaining = Math.ceil((gap * 60_000 - elapsed) / 1000);
-  if (remaining <= 0) return t('elapsed', { count: Math.floor(elapsed / 60_000) });
-  const time = [Math.floor(remaining / 60), remaining % 60].map((part) => String(part).padStart(2, '0')).join(':');
-  return t('countdown', { time });
-}
-
-export function Log({ home, queue, working, syncFailed, onLog, onUndo, onSync }: LogProps) {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
-  const date = new Intl.DateTimeFormat('en-CA', {
-    timeZone: home.settings.timezone,
-    year: 'numeric', month: '2-digit', day: '2-digit',
+function GrooveTimeline({ home, queue }: { home: Session; queue: Change[] }) {
+  const timezone = home.settings.timezone;
+  const calendar = new Intl.DateTimeFormat('en-CA', {
+    timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit',
   });
-  const today = date.format(now);
+  const clock = new Intl.DateTimeFormat('en-GB', {
+    timeZone: timezone, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+  });
+  const today = calendar.format(Date.now());
+  const current = today === home.today.local_date ? home.today : null;
   const hidden = new Set(queue.flatMap((change) => change.kind === 'undo' ? [change.id] : []));
-  const pending = queue.flatMap((change) =>
-    change.kind === 'add' && !hidden.has(change.set.id) && date.format(change.set.logged_at) === today ? [change.set] : []);
-  const serverToday = today === home.today.local_date;
-  const serverUndo = serverToday && home.today.last_set_id && hidden.has(home.today.last_set_id);
-  const removed = queue.find((change) => change.kind === 'undo' && serverUndo && change.id === home.today.last_set_id);
-  const removedSet = removed?.kind === 'undo' ? removed.set : undefined;
-  const last = pending.at(-1)?.id ?? (serverToday && !serverUndo ? home.today.last_set_id : null);
-  const state = working ? 'syncing' : queue.length ? 'pending' : syncFailed || home.sync.last_error ? 'error' : home.sync.state;
-  const totalSets = Math.max(0, (serverToday ? home.today.total_sets : 0) + pending.length - Number(Boolean(serverUndo)));
-  const totalReps = Math.max(0, (serverToday ? home.today.total_reps : 0) + pending.reduce((sum, set) => sum + set.reps, 0) - (removedSet?.reps ?? 0));
+  const serverUndo = Boolean(current?.last_set_id && hidden.has(current.last_set_id));
+  const points = new Map<string, { at: number; exercise?: string }>();
+  for (const exercise of current?.per_exercise ?? []) {
+    const at = exercise.last_set_at;
+    if (at == null || (serverUndo && at === current?.last_set_at)) continue;
+    points.set(`${exercise.exercise_id}:${at}`, { at, exercise: exercise.title });
+  }
+  const latest = current?.last_set_at;
+  if (latest != null && !serverUndo && ![...points.values()].some(({ at }) => at === latest)) {
+    points.set(`latest:${latest}`, { at: latest });
+  }
+  let pendingCount = 0;
+  for (const change of queue) {
+    if (change.kind !== 'add' || hidden.has(change.set.id) || calendar.format(change.set.logged_at) !== today) continue;
+    const { id, exercise_id, logged_at } = change.set;
+    const serverKey = `${exercise_id}:${logged_at}`;
+    if (id === current?.last_set_id || points.has(serverKey)) continue;
+    const exercise = home.exercises.find((item) => item.id === exercise_id)?.title;
+    points.set(id, { at: logged_at, exercise });
+    pendingCount += 1;
+  }
+  const setCount = (current?.total_sets ?? 0) + pendingCount - Number(serverUndo);
+  const markers = [...points.entries()].sort(([, a], [, b]) => a.at - b.at).map(([id, point]) => {
+    const time = clock.format(point.at);
+    const [hour, minute, second] = time.split(':').map(Number);
+    const labelTime = time.slice(0, 5);
+    return {
+      id,
+      hour: hour + minute / 60 + second / 3600,
+      label: point.exercise ? t('timelineMarker', { time: labelTime, exercise: point.exercise }) : labelTime,
+    };
+  });
+  const note = setCount === 0 ? t('timelineEmpty')
+    : markers.length < setCount ? t('timelineCoverage', { count: markers.length, total: setCount }) : '';
+  const x = (hour: number) => 7 + hour / 24 * 286;
   return (
-    <>
-      <div className="heading">
-        <div><h1>{t('today')}</h1><time dateTime={today}>{today}</time></div>
-        <div className="badges">
-          <span className="badge">{t('streak', { count: !home.today.total_sets && pending.length ? home.streak_days + 1 : home.streak_days })}</span>
-          <button className={`badge ${state}`} onClick={onSync} disabled={working}>{t(state)}</button>
-        </div>
-      </div>
-      {!home.exercises.length && <p>{t('pick')}</p>}
-      {home.exercises.map((exercise) => {
-        const server = serverToday ? home.today.per_exercise.find((item) => item.exercise_id === exercise.id) : undefined;
-        const local = pending.filter((set) => set.exercise_id === exercise.id);
-        const undo = removedSet?.exercise_id === exercise.id ? removedSet : undefined;
-        const lastAt = Math.max(server?.last_set_at === undo?.logged_at ? 0 : server?.last_set_at ?? 0, local.at(-1)?.logged_at ?? 0) || null;
-        return (
-          <article className="card exercise" key={exercise.id}>
-            <div className="heading">
-              <h2>{exercise.title}</h2>
-              <small>{t('totals', {
-                sets: Math.max(0, (server?.sets ?? 0) + local.length - Number(Boolean(undo))),
-                reps: Math.max(0, (server?.reps ?? 0) + local.reduce((sum, set) => sum + set.reps, 0) - (undo?.reps ?? 0)),
-              })}</small>
-            </div>
-            <button className="primary log-button" onClick={() => onLog(exercise.id, exercise.default_reps)}>
-              {t('add', { count: exercise.default_reps })}
-            </button>
-            <p className="cooldown">{cooldown(lastAt, home.settings.gap_min, now)}</p>
-          </article>
-        );
-      })}
-      {last && <button className="quiet" onClick={() => onUndo(last)}>{t('undo')}</button>}
-      <div className="stats">
-        <section className="card"><h2>{t('today')}</h2><p>{t('totals', { sets: totalSets, reps: totalReps })}</p></section>
-        <section className="card"><h2>{t('week')}</h2><p>{t('weekTotals', {
-          days: home.week.days_trained + Number(!home.today.total_sets && pending.length > 0),
-          sets: home.week.total_sets + totalSets - home.today.total_sets,
-          reps: home.week.total_reps + totalReps - home.today.total_reps,
-        })}</p></section>
-      </div>
-    </>
+    <section className="card groove-timeline" aria-labelledby="groove-timeline-title">
+      <h2 id="groove-timeline-title">{t('timeline')}</h2>
+      <svg className="timeline-plot" viewBox="0 0 300 26" role="img"
+        aria-label={[t('timeline'), ...markers.map(({ label }) => label)].join(', ')}>
+        <line className="timeline-line" x1={x(0)} y1="13" x2={x(24)} y2="13" />
+        {timelineHours.map((hour) => <line key={hour} className="timeline-tick" x1={x(hour)} x2={x(hour)} y1="8" y2="18" />)}
+        {markers.map(({ id, hour, label }) => (
+          <circle key={id} className="timeline-dot" cx={x(hour)} cy="13" r="4">
+            <title>{label}</title>
+          </circle>
+        ))}
+      </svg>
+      <div className="timeline-axis" aria-hidden="true">{timelineHours.map((hour) => <span key={hour}>{hour}h</span>)}</div>
+      {note && <p className="timeline-note">{note}</p>}
+    </section>
   );
 }
 
-export function History({ home }: { home: Session }) {
+export function History({ home, queue }: { home: Session; queue: Change[] }) {
   const [history, setHistory] = useState<HistoryDay[]>();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -102,34 +84,43 @@ export function History({ home }: { home: Session }) {
     return () => { mounted = false; };
   }, [home]);
   const spread = home.today.spread_score;
-  const gap = (value: number | null) => value === null ? t('unavailable') : t('minutes', { count: value });
+  const gap = (value: number | null | undefined) => value == null ? t('unavailable') : t('minutes', { count: value });
   return (
     <>
       <h1>{t('history')}</h1>
       <div className="stats">
-        <section className="card"><h2>{t('avgGap')}</h2><p>{gap(home.today.avg_gap_min)}</p></section>
-        <section className="card"><h2>{t('spread')}</h2><p>{spread ?? t('unavailable')}{spread !== null && <small> {t(spread >= 80 ? 'great' : spread >= 50 ? 'okay' : 'clustered')}</small>}</p></section>
+        <section className="card metric-card"><h2>{t('avgGap')}</h2><p className="metric-value">{gap(home.today.avg_gap_min)}</p></section>
+        <section className="card metric-card">
+          <h2>{t('spread')}</h2>
+          <p className="metric-value">{spread ?? t('unavailable')}</p>
+          {spread !== null && <small className="metric-note">{t(spread >= 80 ? 'great' : spread >= 50 ? 'okay' : 'clustered')}</small>}
+        </section>
       </div>
+      <GrooveTimeline home={home} queue={queue} />
       <section className="card">
         <h2>{t('week')}</h2>
         <p>{t('weekTotals', { days: home.week.days_trained, sets: home.week.total_sets, reps: home.week.total_reps })}</p>
         <p>{t('avgGap')} {gap(home.week.avg_gap_min)}</p>
       </section>
-      <section className="card">
-        <h2>{t('guide')}</h2>
-        <p>{t('guide1')}</p><p>{t('guide2')}</p><p>{t('guide3')}</p>
-      </section>
       {failed && <p role="alert">{t('historyFailed')}</p>}
       {history?.length === 0 && <p>{t('historyEmpty')}</p>}
       {history?.length ? (
         <ul className="history-list card">
-          {history.map((day) => <li key={day.local_date}>
-            <time dateTime={day.local_date}>{day.local_date}</time>
-            <span>{t('totals', { sets: day.total_sets, reps: day.total_reps })}</span>
-            <span className={`dot ${day.synced ? 'synced' : 'pending'}`} role="img" aria-label={t(day.synced ? 'synced' : 'pending')} />
+          {history.map((day) => <li className="history-row" key={day.local_date}>
+            <time className="history-day" dateTime={day.local_date}>{day.local_date}</time>
+            <span className="history-totals">{t('totals', { sets: day.total_sets, reps: day.total_reps })}</span>
+            <span className="history-gap" title={t('avgGap')}>{t('avgGapShort')} {gap(day.avg_gap_min)}</span>
+            <span className="history-status">
+              <span className={`dot ${day.synced ? 'synced' : 'pending'}`} aria-hidden="true" />
+              {t(day.synced ? 'synced' : 'pending')}
+            </span>
           </li>)}
         </ul>
       ) : null}
+      <section className="card">
+        <h2>{t('guide')}</h2>
+        <p>{t('guide1')}</p><p>{t('guide2')}</p><p>{t('guide3')}</p>
+      </section>
     </>
   );
 }
@@ -152,6 +143,10 @@ export function Setup({ home, onSave, onSync, onLogout }: SetupProps) {
   const [saving, setSaving] = useState(false);
   const [saveState, setSaveState] = useState('');
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const dirty = gap !== home.settings.gap_min || isPrivate !== home.settings.is_private ||
+    timezone !== home.settings.timezone || selected.length !== home.exercises.length ||
+    selected.some((exercise, index) => exercise.exercise_template_id !== home.exercises[index]?.exercise_template_id ||
+      exercise.default_reps !== home.exercises[index]?.default_reps);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -185,12 +180,18 @@ export function Setup({ home, onSave, onSync, onLogout }: SetupProps) {
 
   return (
     <>
-      <h1>{t('setup')}</h1>
-      <p>{home.user.username ? t('connectedAs', { name: home.user.username }) : t('connected')}</p>
-      <form onSubmit={save}>
+      <div className="setup-heading">
+        <div>
+          <h1>{t('setup')}</h1>
+          <p className="setup-account">{home.user.username ? t('connectedAs', { name: home.user.username }) : t('connected')}</p>
+        </div>
+        <button type="submit" form="gtg-setup" className={dirty ? 'primary save-button is-dirty' : 'save-button'}
+          disabled={!selected.length || saving}>{t(saving ? 'saving' : 'save')}</button>
+      </div>
+      <form id="gtg-setup" onSubmit={save}>
         <section className="card">
           <h2>{t('pick')}</h2>
-          {selected.map((exercise) => (
+          <div className="choice-list">{selected.map((exercise) => (
             <div className="choice" key={exercise.exercise_template_id}>
               <strong>{exercise.title}</strong>
               <input type="number" min="1" max="100" value={exercise.default_reps || ''} required
@@ -200,7 +201,7 @@ export function Setup({ home, onSave, onSync, onLogout }: SetupProps) {
               <button type="button" className="quiet remove-exercise" aria-label={t('remove', { exercise: exercise.title })}
                 onClick={() => setSelected(selected.filter((item) => item !== exercise))}>×</button>
             </div>
-          ))}
+          ))}</div>
           <label htmlFor="exercise-search">{t('search')}</label>
           <input id="exercise-search" type="search" value={query} onChange={(event) => { setQuery(event.target.value); setSearched(false); }} />
           {templateError && <p role="alert">{t('templatesFailed')}</p>}
@@ -219,15 +220,18 @@ export function Setup({ home, onSave, onSync, onLogout }: SetupProps) {
           </ul>}
         </section>
         <section className="card settings">
+          <label className="privacy-row">
+            <span>{t('privacy')}</span>
+            <input className="privacy-switch" type="checkbox" checked={isPrivate}
+              onChange={(event) => setPrivate(event.target.checked)} />
+          </label>
           <label htmlFor="gap">{t('interval')}</label>
           <select id="gap" value={gap} onChange={(event) => setGap(Number(event.target.value))}>
             {[...new Set([30, 45, 60, 90, 120, gap])].sort((a, b) => a - b).map((minutes) =>
               <option key={minutes} value={minutes}>{t('gapOption', { minutes })}</option>)}
           </select>
           <div>{t('timezone')} <strong>{timezone}</strong></div>
-          <label className="checkbox"><input type="checkbox" checked={isPrivate} onChange={(event) => setPrivate(event.target.checked)} /> {t('privacy')}</label>
         </section>
-        <button className="primary" disabled={!selected.length || saving}>{t(saving ? 'saving' : 'save')}</button>
         {saveState && <p role="status">{saveState}</p>}
       </form>
       <div className="actions">

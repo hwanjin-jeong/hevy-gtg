@@ -45,6 +45,7 @@ export interface HistoryDay {
   local_date: string;
   total_sets: number;
   total_reps: number;
+  avg_gap_min: number | null;
   synced: boolean;
 }
 
